@@ -10,7 +10,7 @@ namespace KhipuWhmcs;
  */
 class Version
 {
-    const PLUGIN = '3.0.0';
+    const PLUGIN = '3.1.0';
 
     /** Khipu API the module talks to. */
     const API = '3.0';

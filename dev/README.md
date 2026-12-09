@@ -124,8 +124,8 @@ What runs without anyone paying: the pay button against real payments (amounts, 
 rounding, signed `custom`, currency conversion, tampered and expired forms), the webhook
 against real payments (unpaid, already recorded, the 2.x notification through the v2
 API, the lock, refusals), and refunds Khipu turns down (fully refunded, unknown payment,
-bad API Key), the refund lock and the wallet balance. Unpaid payments it creates expire
-on their own.
+bad API Key), the refund lock and the wallet balance. After each test class it deletes the
+pending payments it created; any it cannot delete expire at Khipu on their own.
 
 Refunds that succeed need a paid payment. Seed one, once:
 

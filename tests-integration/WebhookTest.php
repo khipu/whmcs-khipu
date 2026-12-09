@@ -12,6 +12,11 @@ class WebhookTest extends TestCase
 {
     const WEBHOOK = 'modules/gateways/callback/khipu.php';
 
+    public static function tearDownAfterClass(): void
+    {
+        Whmcs::deleteCreatedPayments();
+    }
+
     public function testGetIsRefused()
     {
         $this->assertSame(405, Whmcs::request('GET', self::WEBHOOK)['status']);

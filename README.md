@@ -1,10 +1,10 @@
 # Khipu para WHMCS
 
 Módulo oficial de [Khipu](https://khipu.com) para cobrar facturas de WHMCS por
-transferencia bancaria, con reversas (devolución del dinero al cliente) desde la factura,
-usando la billetera de reversas de Khipu.
+transferencia bancaria, LigoPay (Perú) o pago por QR (Argentina), con reversas (devolución
+del dinero al cliente) desde la factura, usando la billetera de reversas de Khipu.
 
-- **Módulo:** `khipu` · **Versión:** 3.0.0 · **API de Khipu:** v3
+- **Módulo:** `khipu` · **Versión:** 3.1.0 · **API de Khipu:** v3
 - **Compatibilidad:** WHMCS 8.13 (LTS) y 9.0
 
 ## Documentación
