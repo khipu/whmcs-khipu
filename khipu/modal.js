@@ -99,9 +99,7 @@
     // Always resolves: answered or not, the payer moves on.
     function cancelPayment(form, paymentId) {
         var status = texts(form).status;
-        var mine = {};
-        status.khipuCancel = mine;
-        showStatus(form, 'Cancelando el pago…');
+        var mine = showStatus(form, 'Cancelando el pago…');
 
         return new Promise(function (resolve) {
             var body = new FormData(form);
@@ -115,8 +113,8 @@
                 headers: {Accept: 'application/json'}
             }).then(resolve, resolve);
         }).then(function () {
-            // A cancel started later (after a back-forward restore) owns the text by now.
-            if (status.khipuCancel === mine) {
+            // Anything written since (a back-forward restore, a later cancel or notice) owns the text by now.
+            if (status.khipuText === mine) {
                 showStatus(form, '');
             }
         });
@@ -189,10 +187,15 @@
 
         // Stays on the invoice, ready to pay again, once any cancel under way has answered.
         function stay() {
+            var cancelled = !!cancelling;
             (cancelling || Promise.resolve()).then(function () {
                 if (!leaving && shown && shown.root === root) {
                     closeModal();
                     release(form, button);
+                    // Closed without a cancel: the bank may already have the payment, and paying again now could pay twice.
+                    if (!cancelled) {
+                        showStatus(form, 'Si ya autorizaste el pago en tu banco, espera unos minutos antes de volver a intentarlo.');
+                    }
                 }
             });
         }
@@ -288,8 +291,14 @@
         error.hidden = '' === message;
     }
 
+    // Returns the token of this text: whoever wrote last owns it.
     function showStatus(form, message) {
-        texts(form).status.textContent = message;
+        var status = texts(form).status;
+        var mine = {};
+        status.khipuText = mine;
+        status.textContent = message;
+
+        return mine;
     }
 
     // One payment at a time: every Khipu button is dimmed and disabled until it is released.
@@ -316,6 +325,7 @@
         button = button || form.querySelector('button, input[type="submit"], input[type="image"]');
         setBusy(form, true);
         showError(form, '');
+        showStatus(form, '');
         // Loads alongside the request, but only an answer that opens the modal waits for it.
         var sdk = loadKws();
 
@@ -407,6 +417,7 @@
         for (var j = 0; j < forms.length; j++) {
             if (forms[j].khipuReady) {
                 showStatus(forms[j], '');
+                showError(forms[j], '');
             }
         }
     });

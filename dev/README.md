@@ -101,6 +101,40 @@ answer `Already recorded`. Use it for the refusals too: another secret (400 *Inv
 signature*), another receiver id (400 *Wrong receiver*), an invented `payment_id`
 (400 after Khipu's 404).
 
+### Manual check: closing the modal after authorizing
+
+The modal deletes a payment only when the payer abandons it. This checks that a payer who
+already authorized at the bank never ends up with a deleted payment.
+
+Setup:
+
+1. Khipu's **Modo de pago** set to *Abrir Khipu en una ventana sobre la factura*,
+   **Transferencia simplificada** ticked, and a DemoBank account to pay with (the tester
+   types its login).
+2. DevTools → Network with **Preserve log**, filtered on `khipu_redirect`. After each
+   click, note the `payment_id` from the JSON answer.
+3. After each close, poll the payment every 10 s for at least 3 minutes. Read the API key
+   into the shell so it is never pasted into a command or the history; curl reads the
+   header from stdin (`-H @-`, curl 7.55 or later), so the key stays out of its arguments:
+
+   ```bash
+   read -rs KHIPU_API_KEY
+   while sleep 10; do curl -s -H @- https://payment-api.khipu.com/v3/payments/<payment_id> <<<"x-api-key: $KHIPU_API_KEY"; echo; done
+   unset KHIPU_API_KEY
+   ```
+
+Cases:
+
+| Case | Steps | Expected |
+|---|---|---|
+| 1. Close after authorizing | Authorize; on the bank-processing screen press the X, then close anyway | No POST with `action=cancel`; the browser goes to the return page; the payment goes from `pending` to `verifying` or `done` and is never deleted |
+| 2. Abandon right after authorizing | Submit the authorization, then press the X → «Abandonar pago» right away | Either one POST with `action=cancel` (the cancel reached Khipu first) or no POST and the return page (the bank authorization had started). The bug is a payment `deleted` at Khipu together with a debit at DemoBank |
+| 3. Abandon that cannot reach Khipu (unverified) | Right after submitting the authorization, block the widget's WebSocket connection in DevTools request blocking (not `khipu_redirect.php` or the WHMCS host), then press the X → «Abandonar pago». Check that the socket really drops (its frame stream in DevTools stops): request blocking may not close a WebSocket that is already open. If it does not, cut the machine's network right after pressing «Abandonar pago» instead | No POST with `action=cancel`; the payer stays on the invoice with «Si ya autorizaste el pago en tu banco, espera unos minutos antes de volver a intentarlo.» under the Khipu buttons; the payment is not deleted |
+
+The real signal is the poll: it must never show `deleted` in cases 1 and 3, nor in case 2
+when DemoBank shows a debit. The WHMCS gateway log (`./last-payments.sh`) only shows
+deletes that failed ("No se pudo borrar en Khipu el pago…").
+
 ## 4. Try a refund
 
 Needs a real payment from an account with the refund wallet enabled. As admin, open the

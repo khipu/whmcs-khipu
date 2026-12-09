@@ -269,7 +269,7 @@ In modal mode, `modal.js` takes over the form's submit:
    | `USER_CANCELED` | Stays on the invoice: once the payment is deleted the modal is removed and every Khipu button works again |
    | `CONTINUE` with an `https` `continueUrl` | `continueUrl`, where the payment goes on |
    | `OK`, `WARNING` or another `CONTINUE` | `return_url`, so the same payment is not paid twice |
-   | Another `ERROR`, or none (the payer abandoned but the widget could not confirm the cancel reached Khipu, so it closes with no result), then the payer closes the modal | Stays on the invoice: the modal is removed and the buttons work again at once, and the payment is not deleted |
+   | Another `ERROR`, or none (the payer abandoned but the widget could not confirm the cancel reached Khipu, so it closes with no result), then the payer closes the modal | Stays on the invoice: the modal is removed and the buttons work again at once, and the payment is not deleted. The status text says "Si ya autorizaste el pago en tu banco, espera unos minutos antes de volver a intentarlo." |
 
    Either way the invoice is only paid by the notification (§2.3). When the page comes back
    from the back-forward cache (Back from Khipu's page), `modal.js` closes the widget and
@@ -306,8 +306,11 @@ the form again:
 | The *Transferencia normal* button | `khipu_redirect.php` answers `{"location"}` and the payer goes to `transfer_url` right away, without waiting for `kws.js` |
 
 `{"error"}` answers are shown and the buttons can be pressed again. `modal.js` puts its texts
-(status and error) under the whole group of Khipu buttons, never between the method forms;
-an error is cleared on the next click. After a cancel or an error, focus returns to the button the payer pressed.
+(status and error) under the whole group of Khipu buttons, never between the method forms.
+The status shows "Cancelando el pago…" during a cancel, or the wait-before-retrying notice
+after a close with no cancel; whoever writes it last owns it, so a cancel answering late
+never wipes a newer text. Both texts are cleared on the next click and on a back-forward
+restore. After a cancel or an error, focus returns to the button the payer pressed.
 
 After checkout, WHMCS's `forwardpage.tpl` submits the first form in `#frmPayment` after
 5 s unless `noAutoSubmit` is set (`autoSubmitFormByContainer()` in the theme's

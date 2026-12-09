@@ -114,10 +114,11 @@ bajo los botones de Khipu) y los botones vuelven a funcionar. Así el pago borra
 pendiente junto al del siguiente intento. Si el pago falla dentro de la ventana y el
 cliente la cierra, o si su abandono no alcanzó a llegar a Khipu, también se queda en la
 factura con los botones activos, pero el pago no se borra: su banco pudo haberlo
-autorizado ya. Si cierra la ventana cuando su banco ya está procesando la transferencia,
-vuelve a la factura como al terminar un pago, y el pago sigue su curso. Si nadie lo paga,
-vence en Khipu. Si alguien llegara a pagar dos veces la misma factura, WHMCS registra el
-segundo pago como crédito a favor del cliente.
+autorizado ya. Por eso ve bajo los botones de Khipu «Si ya autorizaste el pago en tu
+banco, espera unos minutos antes de volver a intentarlo». Si cierra la ventana cuando su
+banco ya está procesando la transferencia, vuelve a la factura como al terminar un pago, y
+el pago sigue su curso. Si nadie lo paga, vence en Khipu. Si alguien llegara a pagar dos
+veces la misma factura, WHMCS registra el segundo pago como crédito a favor del cliente.
 
 ---
 
