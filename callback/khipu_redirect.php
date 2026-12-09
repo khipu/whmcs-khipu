@@ -4,7 +4,7 @@
  * payer to Khipu, or, for khipu/modal.js, answers JSON with the payment to
  * open over the page. A form with a `method` creates a payment of that method
  * only (see KhipuWhmcs\MethodChoice). With action=cancel, modal.js deletes at Khipu the
- * payment the payer just cancelled or failed in the modal.
+ * payment the payer just cancelled in the modal.
  *
  * Everything sent to Khipu is read from WHMCS here, never from the form: the
  * form only proves it was rendered by khipu_link() (see KhipuWhmcs\PayLink).

@@ -108,12 +108,16 @@ Si un cliente pagó y la factura sigue impaga, tu servidor no recibió esa notif
 
 Si el cliente cancela en Khipu, vuelve a la factura, que sigue impaga, y puede intentarlo
 de nuevo. Cada intento crea un pago nuevo en Khipu. Con el **Modo de pago** en ventana, si
-el cliente abandona el pago o cierra la ventana, se queda en la factura: el pago se borra
-en Khipu (mientras tanto ve «Cancelando el pago…» bajo los botones de Khipu) y los botones
-vuelven a funcionar. Lo mismo con un pago que falla dentro de la ventana. Así el pago
-borrado no queda pendiente junto al del siguiente intento. Si alguien
-llegara a pagar dos veces la misma factura, WHMCS registra el segundo pago como crédito a
-favor del cliente.
+el cliente abandona el pago dentro de la ventana (con la X y luego «Abandonar pago»), se
+queda en la factura: el pago se borra en Khipu (mientras tanto ve «Cancelando el pago…»
+bajo los botones de Khipu) y los botones vuelven a funcionar. Así el pago borrado no queda
+pendiente junto al del siguiente intento. Si el pago falla dentro de la ventana y el
+cliente la cierra, o si su abandono no alcanzó a llegar a Khipu, también se queda en la
+factura con los botones activos, pero el pago no se borra: su banco pudo haberlo
+autorizado ya. Si cierra la ventana cuando su banco ya está procesando la transferencia,
+vuelve a la factura como al terminar un pago, y el pago sigue su curso. Si nadie lo paga,
+vence en Khipu. Si alguien llegara a pagar dos veces la misma factura, WHMCS registra el
+segundo pago como crédito a favor del cliente.
 
 ---
 

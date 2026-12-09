@@ -95,15 +95,7 @@
         return 'string' === typeof url && /^https:\/\//i.test(url);
     }
 
-    function isOwnPage(url) {
-        try {
-            return new URL(url, window.location.href).origin === window.location.origin;
-        } catch (e) {
-            return false;
-        }
-    }
-
-    // Deletes at Khipu the payment the payer cancelled or failed, so a retry cannot leave two payable.
+    // Deletes at Khipu the payment the payer cancelled, so a retry cannot leave two payable.
     // Always resolves: answered or not, the payer moves on.
     function cancelPayment(form, paymentId) {
         var status = texts(form).status;
@@ -195,15 +187,9 @@
             }
         }, BOOT_TIMEOUT)};
 
-        function cancel() {
-            cancelling = cancelling || cancelPayment(form, answer.payment_id);
-
-            return cancelling;
-        }
-
-        // The payer cancelled, or closed after a failure: delete the payment and stay on the invoice, ready to pay again.
+        // Stays on the invoice, ready to pay again, once any cancel under way has answered.
         function stay() {
-            cancel().then(function () {
+            (cancelling || Promise.resolve()).then(function () {
                 if (!leaving && shown && shown.root === root) {
                     closeModal();
                     release(form, button);
@@ -224,9 +210,10 @@
                 if ('CONTINUE' === next && isHttps(result.continueUrl)) {
                     continueUrl = result.continueUrl;
                 }
-                // Before or after an error inside the widget alike: kws.js reports both the same way.
-                // Any other ERROR is deleted on close: Khipu's failure screen may still retry the same payment.
+                // Only the payer's own cancel deletes: after any other close the bank may already have authorized the payment.
+                // A payment left pending expires at Khipu, and a second payment of the invoice still arrives by notification.
                 if ('ERROR' === next && result && 'USER_CANCELED' === result.failureReason) {
+                    cancelling = cancelling || cancelPayment(form, answer.payment_id);
                     stay();
                 }
             }, {
@@ -244,8 +231,8 @@
                     }
                     if (url) {
                         leaving = true;
-                        // Back on the merchant's pages the failed payment is deleted; a Khipu page (e.g. the manual transfer) still needs it.
-                        ('ERROR' === outcome && isOwnPage(url) ? cancel() : Promise.resolve()).then(function () {
+                        // Leaving would cut short a cancel the payer asked for.
+                        (cancelling || Promise.resolve()).then(function () {
                             // A back-forward restore meanwhile freed the page, and the payer may be paying again.
                             if (shown && shown.root === root) {
                                 go(url);

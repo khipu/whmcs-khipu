@@ -4,7 +4,7 @@ namespace KhipuWhmcs;
 
 /**
  * Pure logic of the modal's cancel action: whether the payment a payer just
- * cancelled or failed in the modal may be deleted at Khipu, so it cannot be
+ * cancelled in the modal may be deleted at Khipu, so it cannot be
  * paid later on top of the one the next click creates.
  *
  * The payment id comes from the browser. The signed pay form only proves the

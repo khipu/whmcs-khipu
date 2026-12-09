@@ -163,6 +163,9 @@ real status codes:
 | Any redirect above (expired form, invoice no longer payable, …) | 200 | `{"location": url}` |
 | Any error page above | 200 | `{"error": message}`, the same text the page shows; `modal.js` reads `error` before any other key |
 
+The same endpoint takes `action=cancel`, which deletes the payment at Khipu. `modal.js` sends
+it only when the payer cancels inside the modal (§2.4).
+
 Timeouts: 5 s connect, 15 s total (`Client::CHECKOUT_TIMEOUTS`).
 
 ### 2.3 Notification: `callback/khipu.php`
@@ -241,24 +244,32 @@ In modal mode, `modal.js` takes over the form's submit:
    on top of the page (`z-index` 2147483000) and in Khipu's purple (`primaryColor`), with
    `autoHeight: true` only so the widget posts `RESIZE` messages (see the watchdog below;
    in modal mode `kws.js` ignores the heights).
-3. After an `ERROR` result, deletes the payment at Khipu (see below) before the payer goes
-   back to the merchant's pages or the buttons work again, so a retry cannot leave two
-   payable payments for the invoice: right away on `USER_CANCELED`, and on close for any
-   other `ERROR` (Khipu's failure screen may still retry the same payment). An exit URL on
-   another origin than the page, such as Khipu's manual-transfer page, is followed without
-   deleting: that page still needs the payment. A later `ERROR` never replaces an `OK`,
-   `WARNING` or `CONTINUE` already received.
+3. Deletes the payment at Khipu (see below) only when the payer cancels it
+   (`USER_CANCELED`), before the buttons work again, so a retry cannot leave two payable
+   payments for the invoice. Before a result the widget's only close is its X, which asks
+   first: «Abandonar pago» gives `USER_CANCELED` only when the cancel reached Khipu before
+   the bank authorization started; once it has started, the widget reports `WARNING`
+   instead. Any other close or failure leaves the payment as it is: by then the bank may
+   already have authorized it. A payment left pending expires at Khipu, and if the invoice
+   is paid twice the second payment still arrives by notification and WHMCS credits it to
+   the client. A later `ERROR` never replaces an `OK`, `WARNING` or `CONTINUE` already
+   received.
+
+   Known limitation: an «Abandonar pago» whose cancel reaches Khipu just as the bank
+   authorization starts can still delete the payment. The endpoint deletes only `pending`
+   payments, so this is safe only if Khipu moves the payment off `pending` once the bank
+   authorization starts, which is not confirmed.
 4. Khipu's own result screens send the payer to the payment's `return_url` or
    `cancel_url`, as in the redirect flow: `modal.js` passes a `closeCallback`, so `kws.js`
-   hands it that exit URL and `modal.js` follows it. Otherwise it goes by the result the
-   callback got.
+   hands it that exit URL and `modal.js` follows it without deleting the payment (it only
+   waits for a cancel already under way). Otherwise it goes by the result the callback got.
 
    | Result | Where the payer goes |
    |---|---|
    | `USER_CANCELED` | Stays on the invoice: once the payment is deleted the modal is removed and every Khipu button works again |
    | `CONTINUE` with an `https` `continueUrl` | `continueUrl`, where the payment goes on |
    | `OK`, `WARNING` or another `CONTINUE` | `return_url`, so the same payment is not paid twice |
-   | Another `ERROR` (or none), then the payer closes the modal | The same: stays on the invoice |
+   | Another `ERROR`, or none (the payer abandoned but the widget could not confirm the cancel reached Khipu, so it closes with no result), then the payer closes the modal | Stays on the invoice: the modal is removed and the buttons work again at once, and the payment is not deleted |
 
    Either way the invoice is only paid by the notification (§2.3). When the page comes back
    from the back-forward cache (Back from Khipu's page), `modal.js` closes the widget and
