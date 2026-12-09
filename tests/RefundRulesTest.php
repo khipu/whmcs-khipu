@@ -180,17 +180,26 @@ class RefundRulesTest extends TestCase
         $this->assertStringContainsString('no está habilitada', RefundRules::walletBalanceText($result));
     }
 
-    public function testWalletBalanceTextBlamesARejectedApiKey()
+    /**
+     * @dataProvider rejectedKeyAnswers
+     */
+    public function testWalletBalanceTextSaysTheApiKeyIsInvalid($status, $body)
     {
-        $this->assertStringContainsString('API Key', RefundRules::walletBalanceText($this->balanceResult(401, array('message' => 'Unauthorized'))));
+        $text = RefundRules::walletBalanceText($this->balanceResult($status, $body));
+
+        $this->assertStringContainsString('La API Key configurada no es válida', $text);
+        $this->assertStringNotContainsString('permiso', $text);
     }
 
-    public function testWalletBalanceTextDoesNotBlameTheKeyForMissingPrivileges()
+    public function rejectedKeyAnswers()
     {
-        $text = RefundRules::walletBalanceText($this->balanceResult(403, array('message' => 'Forbidden')));
-
-        $this->assertStringContainsString('no tiene permiso', $text);
-        $this->assertStringNotContainsString('API Key', $text);
+        // Khipu answers a missing or invalid key with 403, with or without a readable body.
+        return array(
+            '403 without body' => array(403, null),
+            '403 with a message' => array(403, array('message' => 'Invalid api-key')),
+            '401 with a message' => array(401, array('message' => 'Unauthorized')),
+            '403 with an unrelated error' => array(403, array('errors' => array(array('field' => 'payment_id', 'message' => 'x')))),
+        );
     }
 
     public function testWalletBalanceTextAsksToReloadWhenKhipuDoesNotAnswer()

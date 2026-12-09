@@ -20,6 +20,9 @@ class Whmcs
     /** CLP per USD for a currency the suite has to add; any fixed rate works. */
     const TEST_CLP_PER_USD = 950;
 
+    /** @var string[] payment ids the suite created, see trackCreated() */
+    private static $created = array();
+
     /**
      * Makes sure WHMCS has the USD and CLP currencies the suite uses.
      *
@@ -210,13 +213,92 @@ class Whmcs
      */
     public static function createPayment($invoiceId)
     {
-        $response = self::request('POST', 'modules/gateways/callback/khipu_redirect.php', self::payForm($invoiceId));
+        $response = self::trackCreated(self::request('POST', 'modules/gateways/callback/khipu_redirect.php', self::payForm($invoiceId)));
+        $paymentId = self::paymentIdFromUrl($response['location']);
 
-        if (303 !== $response['status'] || !preg_match('#^https://[^/]*khipu\.com/.*?([a-z0-9]{12})$#', $response['location'], $match)) {
+        if (303 !== $response['status'] || null === $paymentId) {
             throw new RuntimeException('Pay button did not reach Khipu: HTTP ' . $response['status'] . ' ' . $response['location']);
         }
 
-        return $match[1];
+        return $paymentId;
+    }
+
+    /** @return string|null the payment id a Khipu payment URL ends with */
+    private static function paymentIdFromUrl($url)
+    {
+        return preg_match('#^https://[^/]*khipu\.com/.*?([a-z0-9]{12})$#', (string) $url, $match) ? $match[1] : null;
+    }
+
+    /**
+     * Notes the payment a pay-button request created, for deleteCreatedPayments().
+     *
+     * Reads the payment_id of a JSON answer, or the id a Khipu URL it was sent to
+     * ends with. Call it before asserting, so a failing test still cleans up.
+     *
+     * @param array $response see request()
+     *
+     * @return array $response
+     */
+    public static function trackCreated(array $response)
+    {
+        $answer = json_decode($response['body'], true);
+        if (isset($answer['payment_id']) && is_string($answer['payment_id'])) {
+            self::$created[] = $answer['payment_id'];
+
+            return $response;
+        }
+
+        $url = isset($answer['location']) && is_string($answer['location']) ? $answer['location'] : $response['location'];
+        $paymentId = self::paymentIdFromUrl($url);
+        if (null !== $paymentId) {
+            self::$created[] = $paymentId;
+        } elseif (preg_match('#^https://[^/]*khipu\.com/#', (string) $url)) {
+            fwrite(STDERR, "\nCleanup: no payment id in {$url}; that payment is left to expire.\n");
+        }
+
+        return $response;
+    }
+
+    /**
+     * Deletes the payments trackCreated() noted that are still pending.
+     *
+     * Only 'pending' ones: a paid one ('verifying', 'done') is never touched,
+     * and neither is the seed payment refunds live on. A failure is reported
+     * on STDERR and never fails the test.
+     */
+    public static function deleteCreatedPayments()
+    {
+        $ids = array_values(array_unique(self::$created));
+        self::$created = array();
+        $deleted = array();
+
+        foreach ($ids as $paymentId) {
+            try {
+                $lookup = self::khipu()->getPayment($paymentId);
+                if (!$lookup['ok']) {
+                    fwrite(STDERR, "\nCleanup: could not look up payment {$paymentId} (HTTP {$lookup['http']}); left to expire.\n");
+                    continue;
+                }
+                $payment = $lookup['data'];
+                $invoiceId = isset($payment['transaction_id']) ? $payment['transaction_id'] : 0;
+                if ('pending' !== $payment['status'] || self::isSeedInvoice($invoiceId)) {
+                    continue;
+                }
+
+                $result = self::khipu()->deletePayment($paymentId);
+                if ($result['ok']) {
+                    $deleted[] = $paymentId;
+                } else {
+                    fwrite(STDERR, "\nCleanup: Khipu did not delete payment {$paymentId}: HTTP {$result['http']} {$result['message']}\n");
+                }
+            } catch (Throwable $e) {
+                fwrite(STDERR, "\nCleanup: payment {$paymentId} not deleted: " . get_class($e) . ' ' . $e->getMessage() . "\n");
+            }
+        }
+
+        if (array() !== $deleted) {
+            fwrite(STDERR, "\nCleanup: deleted " . count($deleted) . ' pending payment(s): ' . implode(', ', $deleted) . "\n");
+        }
     }
 
     /**

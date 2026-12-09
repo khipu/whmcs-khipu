@@ -61,6 +61,7 @@ class RefundProcessorTest extends TestCase
         $this->assertSame('r-1', $result['transid']);
         $this->assertSame(array('type' => 'partial', 'payment_id' => 'pay123', 'amount' => '5000'), $transport->sent(1));
         $this->assertSame('15000.0000', $result['rawdata']['restante_por_reversar']);
+        $this->assertSame('Recibimos correctamente tu solicitud de reembolso. La solicitud será procesada dentro de las próximas 24 horas.', $result['rawdata']['resultado']);
     }
 
     public function testQueuedRefundSurfacesTheWalletWarning()
@@ -74,7 +75,8 @@ class RefundProcessorTest extends TestCase
 
         $this->assertSame('success', $result['status']);
         $this->assertSame('Saldo insuficiente en la billetera de devoluciones.', $result['rawdata']['aviso_khipu']);
-        $this->assertStringContainsString('en proceso', $result['rawdata']['resultado']);
+        $this->assertStringStartsWith('Recibimos correctamente tu solicitud de reembolso. La solicitud será procesada dentro de las próximas 24 horas.', $result['rawdata']['resultado']);
+        $this->assertStringContainsString('saldo', $result['rawdata']['resultado']);
     }
 
     public function testConvertedInvoiceRefundsInTheChargedCurrency()
@@ -270,6 +272,7 @@ class RefundProcessorTest extends TestCase
 
         $this->assertSame('success', $result['status']);
         $this->assertSame('r-9', $result['transid']);
+        $this->assertStringEndsWith('La solicitud será procesada dentro de las próximas 24 horas.', $result['rawdata']['resultado']);
     }
 
     public function testTimeoutWithNothingVisibleYetIsNotCalledSafeToRetry()

@@ -21,7 +21,7 @@ class Client
      * answer `200 {"message": "..."}` without ever reaching Khipu; without this
      * check that body would pass as a refund and be recorded with zeros.
      */
-    const REQUIRED_PAYMENT_CREATE_FIELDS = array('payment_id', 'payment_url');
+    const REQUIRED_PAYMENT_CREATE_FIELDS = array('payment_id');
     const REQUIRED_PAYMENT_FIELDS = array('payment_id', 'receiver_id', 'status', 'status_detail', 'amount', 'currency');
     const REQUIRED_REFUND_FIELDS = array('id', 'payment_id', 'refunded_amount', 'total_refunded', 'remaining');
     const REQUIRED_BALANCE_FIELDS = array('balance', 'currency');
@@ -108,6 +108,35 @@ class Client
     }
 
     /**
+     * DELETE /v3/payments/{id}
+     *
+     * @param string $paymentId
+     *
+     * @return array
+     */
+    public function deletePayment($paymentId)
+    {
+        $raw = Http::request($this->transport, $this->apiKey, 'DELETE', '/payments/' . rawurlencode((string) $paymentId));
+        $status = isset($raw['status']) ? (int) $raw['status'] : 0;
+
+        // Any 2xx means the payment is gone, whatever the body (a 204 has none).
+        if ((!isset($raw['error']) || '' === (string) $raw['error']) && $status >= 200 && $status < 300) {
+            $decoded = json_decode(isset($raw['body']) ? (string) $raw['body'] : '', true);
+
+            return array(
+                'ok' => true,
+                'http' => $status,
+                'data' => is_array($decoded) ? $decoded : array(),
+                'errors' => array(),
+                'message' => '',
+                'outcome' => RefundRules::OUTCOME_OK,
+            );
+        }
+
+        return self::interpret($raw, array());
+    }
+
+    /**
      * POST /v3/refunds
      *
      * @param string      $paymentId
@@ -142,6 +171,22 @@ class Client
     public function getWalletBalance()
     {
         return $this->request('GET', '/refund-wallet/balance', null, self::REQUIRED_BALANCE_FIELDS);
+    }
+
+    /**
+     * GET /v3/merchants/{receiverId}/paymentMethods
+     *
+     * @param string $receiverId
+     *
+     * @return array|null the account's methods, each array('id' => ..., ...);
+     *                    null when Khipu could not be asked, so the caller can
+     *                    tell "no methods" from "no answer"
+     */
+    public function getPaymentMethods($receiverId)
+    {
+        $result = $this->request('GET', '/merchants/' . rawurlencode((string) $receiverId) . '/paymentMethods', null, array('paymentMethods'));
+
+        return ($result['ok'] && is_array($result['data']['paymentMethods'])) ? $result['data']['paymentMethods'] : null;
     }
 
     /**

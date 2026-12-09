@@ -105,6 +105,22 @@ class Gateway
     }
 
     /**
+     * JSON answer to khipu/modal.js.
+     *
+     * @param int   $code
+     * @param array $data
+     */
+    public static function json($code, array $data)
+    {
+        http_response_code((int) $code);
+        header('Content-Type: application/json; charset=utf-8');
+        // Each answer names a payment of its own: never one a cache kept.
+        header('Cache-Control: no-store');
+        echo json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
+        exit;
+    }
+
+    /**
      * Plain-text answer to Khipu's webhook.
      *
      * @param int    $code

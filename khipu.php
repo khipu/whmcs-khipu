@@ -11,6 +11,8 @@
 
 use KhipuWhmcs\Client;
 use KhipuWhmcs\Gateway;
+use KhipuWhmcs\Methods;
+use KhipuWhmcs\PayButton;
 use KhipuWhmcs\PayLink;
 use KhipuWhmcs\RefundProcessor;
 use KhipuWhmcs\RefundRules;
@@ -60,28 +62,48 @@ function khipu_config()
             'Size' => '40',
             'Description' => 'Verifica las notificaciones de pago de Khipu.',
         ),
+        'payment_mode' => array(
+            'FriendlyName' => 'Modo de pago',
+            'Type' => 'dropdown',
+            'Options' => array(
+                PayButton::REDIRECT => 'Llevar al cliente a Khipu',
+                PayButton::MODAL => 'Abrir Khipu en una ventana sobre la factura',
+            ),
+            'Description' => 'Con la ventana, el cliente paga sin salir de WHMCS por transferencia simplificada, LigoPay o pago por QR. Khipu se abre en la misma pestaña para la transferencia normal o si el navegador del cliente bloquea las cookies de terceros (Safari y Firefox lo hacen por omisión), y puede hacerlo si su banco no tiene transferencia simplificada.',
+        ),
     );
 
-    $walletNote = khipu_wallet_note();
-    if ('' !== $walletNote) {
-        $config['UsageNotes'] = array('Type' => 'System', 'Value' => $walletNote);
+    $params = khipu_settings_page_params();
+    if (null === $params) {
+        return $config;
     }
 
-    return $config;
+    $notes = array_filter(array(khipu_wallet_note($params)), 'strlen');
+    $methods = khipu_account_methods($params);
+    if (false === $methods) {
+        $notes[] = Gateway::html('No se pudo consultar a Khipu los medios de pago de tu cuenta: vuelve a abrir esta página para elegir qué botones de pago mostrar.');
+    }
+    if ($notes) {
+        $config['UsageNotes'] = array('Type' => 'System', 'Value' => implode('<br>', $notes));
+    }
+
+    return array_merge($config, Methods::configFields(is_array($methods) ? $methods : null, $params));
 }
 
 /**
- * Refund wallet balance shown on top of the gateway settings. Only that page
- * asks Khipu: a slow answer must not delay any other page that loads this
- * configuration.
+ * Saved gateway parameters, only on the gateway settings page: that is the
+ * only page that asks Khipu, so a slow answer delays no other page that loads
+ * this configuration.
+ *
+ * @return array|null
  */
-function khipu_wallet_note()
+function khipu_settings_page_params()
 {
     static $loading = false;
 
     $script = isset($_SERVER['SCRIPT_NAME']) ? basename((string) $_SERVER['SCRIPT_NAME']) : '';
     if ($loading || !defined('ADMINAREA') || 'configgateways.php' !== $script) {
-        return '';
+        return null;
     }
 
     // getGatewayVariables() can load this configuration again.
@@ -90,22 +112,62 @@ function khipu_wallet_note()
         if (!function_exists('getGatewayVariables')) {
             require_once ROOTDIR . '/includes/gatewayfunctions.php';
         }
-        $params = getGatewayVariables(Gateway::MODULE);
+
+        return getGatewayVariables(Gateway::MODULE);
     } finally {
         $loading = false;
     }
+}
 
+/**
+ * The account's payment methods, for one yesno field per method on the settings page.
+ *
+ * @return array|null|false the list; null without credentials; false when Khipu did not answer
+ */
+function khipu_account_methods(array $params)
+{
+    $apiKey = Gateway::param(isset($params['api_key']) ? $params['api_key'] : '');
+    $receiverId = Gateway::param(isset($params['receiver_id']) ? $params['receiver_id'] : '');
+    if ('' === $apiKey || '' === $receiverId) {
+        return null;
+    }
+
+    // WHMCS may build this configuration more than once per page: Khipu is asked once.
+    static $answers = array();
+    $key = $apiKey . '|' . $receiverId;
+    if (!array_key_exists($key, $answers)) {
+        $methods = Client::withTimeouts($apiKey, Client::DISPLAY_TIMEOUTS)->getPaymentMethods($receiverId);
+        $answers[$key] = (null === $methods) ? false : $methods;
+    }
+
+    return $answers[$key];
+}
+
+/**
+ * Refund wallet balance shown on top of the gateway settings.
+ *
+ * @return string HTML
+ */
+function khipu_wallet_note(array $params)
+{
     $apiKey = Gateway::param(isset($params['api_key']) ? $params['api_key'] : '');
     if ('' === $apiKey) {
         return '';
     }
 
-    return Gateway::html(RefundRules::walletBalanceText(Client::withTimeouts($apiKey, Client::DISPLAY_TIMEOUTS)->getWalletBalance()));
+    // Asked once per page, like khipu_account_methods().
+    static $notes = array();
+    if (!array_key_exists($apiKey, $notes)) {
+        $notes[$apiKey] = Gateway::html(RefundRules::walletBalanceText(Client::withTimeouts($apiKey, Client::DISPLAY_TIMEOUTS)->getWalletBalance()));
+    }
+
+    return $notes[$apiKey];
 }
 
 /**
- * Pay button on the invoice. Renders a signed form and makes no network call:
- * WHMCS renders this on every invoice view.
+ * Pay buttons on the invoice: one signed form per ticked method that can pay
+ * the amount, or the single Khipu button. Makes no network call: WHMCS renders
+ * this on every invoice view.
  */
 function khipu_link($params)
 {
@@ -120,15 +182,7 @@ function khipu_link($params)
         return '';
     }
 
-    $html = '<form method="post" action="' . Gateway::html(Gateway::systemUrl($params) . 'modules/gateways/callback/khipu_redirect.php') . '">';
-    foreach ($form as $name => $value) {
-        $html .= '<input type="hidden" name="' . Gateway::html($name) . '" value="' . Gateway::html($value) . '">';
-    }
-    $html .= '<input type="image" src="https://s3.amazonaws.com/static.khipu.com/buttons/2015/150x50-transparent.png"'
-        . ' alt="' . Gateway::html(isset($params['langpaynow']) ? $params['langpaynow'] : 'Pagar con Khipu') . '">';
-    $html .= '</form>';
-
-    return $html;
+    return PayButton::html($params, $form);
 }
 
 /**

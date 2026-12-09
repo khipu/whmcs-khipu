@@ -13,6 +13,9 @@ namespace KhipuWhmcs;
  */
 class RefundProcessor
 {
+    /** Every accepted refund: Khipu takes the request now and pays it out later. */
+    const PENDING = 'La solicitud será procesada dentro de las próximas 24 horas.';
+
     /** @var Client */
     private $client;
 
@@ -118,14 +121,14 @@ class RefundProcessor
         $log['reversado'] = (string) $data['refunded_amount'];
         $log['restante_por_reversar'] = (string) $data['remaining'];
 
-        $text = 'Reversa aceptada por Khipu.';
+        $text = 'Recibimos correctamente tu solicitud de reembolso. ' . self::PENDING;
 
         // The normal case, not a shortage: refunds start pending and are
         // completed in Khipu's daily refund batch, even with balance to spare.
         // The wallet is debited then; an unfunded refund expires.
         if (isset($data['message']) && is_scalar($data['message']) && '' !== trim((string) $data['message'])) {
             $log['aviso_khipu'] = (string) $data['message'];
-            $text .= ' Quedó en proceso y se concreta en el ciclo diario de reversas de Khipu, si la billetera tiene saldo para las reversas del día. Revisa el saldo en Facturación > Listado de transacciones (Billing > Transactions List).';
+            $text .= ' Se concreta solo si la billetera tiene saldo para las reversas del día. Revisa el saldo en Facturación > Listado de transacciones (Billing > Transactions List).';
         }
 
         return array_merge($this->answer('success', $text, $log), array('transid' => (string) $data['id']));
@@ -159,7 +162,7 @@ class RefundProcessor
                 $log['refund_id'] = $resolution['refund_id'];
 
                 return array_merge(
-                    $this->answer('success', 'La respuesta de Khipu no fue concluyente, pero al consultar el pago confirma la reversa.', $log),
+                    $this->answer('success', 'La respuesta de Khipu no fue concluyente, pero al consultar el pago confirma la reversa. ' . self::PENDING, $log),
                     array('transid' => $resolution['refund_id'])
                 );
 

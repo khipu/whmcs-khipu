@@ -70,6 +70,9 @@ class Http
             if ('POST' === $method) {
                 curl_setopt($ch, CURLOPT_POST, true);
                 curl_setopt($ch, CURLOPT_POSTFIELDS, (string) $body);
+            } elseif ('GET' !== $method) {
+                // Without it cURL sends a GET, which Khipu answers 200 as if the DELETE had worked.
+                curl_setopt($ch, CURLOPT_CUSTOMREQUEST, $method);
             }
 
             $responseBody = curl_exec($ch);

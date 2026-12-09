@@ -53,6 +53,19 @@ class ClientTest extends TestCase
         $this->assertStringContainsString('payment_id', $result['message']);
     }
 
+    public function testACreatedPaymentNeedsOnlyItsId()
+    {
+        // The caller checks the URL key it sends the payer to.
+        $client = new Client('KEY', new FakeTransport(array(array('body' => array(
+            'payment_id' => 'abc123', 'simplified_transfer_url' => 'https://khipu.com/payment/simplified/abc123',
+        )))));
+
+        $result = $client->createPayment(array());
+
+        $this->assertTrue($result['ok']);
+        $this->assertArrayNotHasKey('payment_url', $result['data']);
+    }
+
     public function testA200WithUnreadableBodyIsUnknown()
     {
         $client = new Client('KEY', new FakeTransport(array(array('body' => '<html>gateway</html>'))));
@@ -127,6 +140,61 @@ class ClientTest extends TestCase
         $this->assertNull($transport->requests[0]['body']);
     }
 
+    public function testDeletePaymentSendsADeleteWithoutBody()
+    {
+        $transport = new FakeTransport(array(array('body' => array('message' => 'Payment deleted'))));
+        $client = new Client('KEY', $transport);
+
+        $result = $client->deletePayment('abc/123');
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame('DELETE', $transport->requests[0]['method']);
+        $this->assertSame('https://payment-api.khipu.com/v3/payments/abc%2F123', $transport->requests[0]['url']);
+        $this->assertNull($transport->requests[0]['body']);
+    }
+
+    /**
+     * @dataProvider deletedAnswers
+     */
+    public function testAny2xxDeletesThePaymentWhateverTheBody(array $response)
+    {
+        $result = (new Client('KEY', new FakeTransport(array($response))))->deletePayment('abc123');
+
+        $this->assertTrue($result['ok']);
+        $this->assertSame($response['status'], $result['http']);
+        $this->assertSame(RefundRules::OUTCOME_OK, $result['outcome']);
+    }
+
+    public function deletedAnswers()
+    {
+        return array(
+            '200 empty object' => array(array('status' => 200, 'body' => "{\n}")),
+            '204 without body' => array(array('status' => 204, 'body' => '')),
+            '200 without body' => array(array('status' => 200, 'body' => '')),
+            '200 not JSON' => array(array('status' => 200, 'body' => 'OK')),
+        );
+    }
+
+    public function testDeleteWithoutAnswerIsNotOk()
+    {
+        $result = (new Client('KEY', new FakeTransport(array(array('status' => 0, 'error' => 'timeout')))))->deletePayment('abc123');
+
+        $this->assertFalse($result['ok']);
+        $this->assertSame('timeout', $result['message']);
+    }
+
+    public function testDeletePaymentRefusedByKhipuIsNotOk()
+    {
+        $client = new Client('KEY', new FakeTransport(array(array('status' => 400, 'body' => array(
+            'status' => 400, 'message' => 'Payment already paid',
+        )))));
+
+        $result = $client->deletePayment('abc123');
+
+        $this->assertFalse($result['ok']);
+        $this->assertSame(400, $result['http']);
+    }
+
     public function testPartialRefundSendsTheAmount()
     {
         $transport = new FakeTransport(array(array('body' => array(
@@ -164,5 +232,46 @@ class ClientTest extends TestCase
         $this->assertTrue($result['ok']);
         $this->assertSame('5000.0000', $result['data']['balance']);
         $this->assertSame('https://payment-api.khipu.com/v3/refund-wallet/balance', $transport->requests[0]['url']);
+    }
+
+    public function testPaymentMethodsReturnsTheAccountList()
+    {
+        $methods = array(array('id' => 'LIGOPAY', 'name' => 'LigoPay'), array('id' => 'REGULAR_TRANSFER', 'name' => 'Transferencia'));
+        $transport = new FakeTransport(array(array('body' => array('paymentMethods' => $methods))));
+        $client = new Client('KEY', $transport);
+
+        $this->assertSame($methods, $client->getPaymentMethods('12345'));
+        $this->assertSame('GET', $transport->requests[0]['method']);
+        $this->assertSame('https://payment-api.khipu.com/v3/merchants/12345/paymentMethods', $transport->requests[0]['url']);
+        $this->assertNull($transport->requests[0]['body']);
+    }
+
+    public function testPaymentMethodsEncodesTheReceiverId()
+    {
+        $transport = new FakeTransport(array(array('body' => array('paymentMethods' => array()))));
+
+        $this->assertSame(array(), (new Client('KEY', $transport))->getPaymentMethods('1/../payments?x=1'));
+        $this->assertSame('https://payment-api.khipu.com/v3/merchants/1%2F..%2Fpayments%3Fx%3D1/paymentMethods', $transport->requests[0]['url']);
+    }
+
+    /**
+     * @dataProvider unusablePaymentMethodsAnswers
+     */
+    public function testPaymentMethodsIsNullWhenKhipuGivesNoList(array $response)
+    {
+        $client = new Client('KEY', new FakeTransport(array($response)));
+
+        $this->assertNull($client->getPaymentMethods('12345'));
+    }
+
+    public function unusablePaymentMethodsAnswers()
+    {
+        return array(
+            'http error' => array(array('status' => 401, 'body' => array('message' => 'Unauthorized'))),
+            'transport error' => array(array('status' => 0, 'error' => 'Operation timed out')),
+            'body without the list' => array(array('body' => array('message' => 'ok'))),
+            'list that is not a list' => array(array('body' => array('paymentMethods' => 'LIGOPAY'))),
+            'body that is not JSON' => array(array('body' => '<html>gateway</html>')),
+        );
     }
 }

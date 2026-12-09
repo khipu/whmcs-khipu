@@ -1,6 +1,7 @@
 <?php
 
 use KhipuWhmcs\Gateway;
+use KhipuWhmcs\Methods;
 use KhipuWhmcs\RefundRules;
 use PHPUnit\Framework\TestCase;
 use WHMCS\Database\Capsule;
@@ -89,6 +90,10 @@ class RefundTest extends TestCase
     {
         $wallet = Whmcs::khipu()->getWalletBalance();
         $balances = khipu_account_balance(Whmcs::params())->all();
+        // One retry: khipu_account_balance() gives Khipu 6 s, and the demo API is sometimes slower.
+        if ($wallet['ok'] && 0 === count($balances)) {
+            $balances = khipu_account_balance(Whmcs::params())->all();
+        }
 
         if (!$wallet['ok']) {
             $this->assertCount(0, $balances);
@@ -119,21 +124,43 @@ class RefundTest extends TestCase
         define('ADMINAREA', true);
         $_SERVER['SCRIPT_NAME'] = '/admin/configgateways.php';
 
-        // The balance endpoint sometimes takes longer than the page's 6 s.
-        for ($try = 0; $try < 3; $try++) {
-            $note = khipu_config()['UsageNotes'];
-            if (false === strpos($note['Value'], 'Recarga la página')) {
-                break;
-            }
-        }
+        // Khipu's answers are kept for the request: a second build of the page shows the same note.
+        $note = khipu_config()['UsageNotes'];
+        $this->assertSame($note, khipu_config()['UsageNotes']);
+
+        // The wallet line comes first; a note about the payment methods may follow it.
+        $walletLine = explode('<br>', $note['Value'])[0];
 
         // A balance slower than 6 s every time still shows the timeout note, which is correct.
         $timedOut = RefundRules::walletBalanceText(array('ok' => false, 'http' => 0, 'errors' => array()));
         $this->assertSame('System', $note['Type']);
-        $this->assertContains($note['Value'], array(
+        $this->assertContains($walletLine, array(
             Gateway::html(RefundRules::walletBalanceText(Whmcs::khipu()->getWalletBalance())),
             Gateway::html($timedOut),
         ));
+    }
+
+    /**
+     * @runInSeparateProcess
+     * @preserveGlobalState disabled
+     */
+    public function testSettingsPageShowsAFieldPerAccountMethod()
+    {
+        define('ADMINAREA', true);
+        $_SERVER['SCRIPT_NAME'] = '/admin/configgateways.php';
+
+        // Khipu's answer is kept for the request: a retry here would not ask again.
+        $config = khipu_config();
+        if (isset($config['UsageNotes']) && false !== strpos($config['UsageNotes']['Value'], 'medios de pago de tu cuenta')) {
+            $this->markTestSkipped('Khipu did not list the payment methods within the settings page timeout.');
+        }
+
+        $fields = array_values(preg_grep('/^' . Methods::SETTING_PREFIX . '/', array_keys($config)));
+        $this->assertNotEmpty($fields, 'The demo account has no method with a pay button.');
+        foreach ($fields as $name) {
+            $this->assertSame('yesno', $config[$name]['Type'], $name);
+            $this->assertTrue(Methods::hasButton(substr($name, strlen(Methods::SETTING_PREFIX))), $name);
+        }
     }
 
     // --- demo money from here on ---------------------------------------------

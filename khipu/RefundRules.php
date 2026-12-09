@@ -399,13 +399,9 @@ class RefundRules
             return 'La billetera de reversas no está habilitada en tu cuenta Khipu. Solicítala a soporte@khipu.com.';
         }
 
-        // Khipu answers 401 for bad credentials and 403 for a valid key without the privilege.
-        if (401 === $result['http']) {
-            return 'Khipu rechazó la API Key configurada: no se pudo consultar el saldo de la billetera de reversas.';
-        }
-
-        if (403 === $result['http']) {
-            return 'Tu cuenta Khipu no tiene permiso para consultar la billetera de reversas. Escribe a soporte@khipu.com.';
+        // Khipu answers a missing or invalid key with 403; the wallet-disabled 403 is handled above.
+        if (401 === $result['http'] || 403 === $result['http']) {
+            return 'La API Key configurada no es válida: Khipu la rechazó y no se pudo consultar el saldo de la billetera de reversas. Revísala en tu cuenta Khipu, en Opciones de la cuenta → Para integrar Khipu a tu sitio web.';
         }
 
         return 'No se pudo consultar el saldo de la billetera de reversas en Khipu. Recarga la página para intentarlo de nuevo.';
